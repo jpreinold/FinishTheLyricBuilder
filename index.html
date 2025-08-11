@@ -1,0 +1,1143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Finish The Lyric — Builder v4</title>
+<link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+<header>
+  <div class="group">
+    <strong>Finish The Lyric — Builder</strong>
+    <span class="pill">v4 MVP</span>
+  </div>
+
+  <div class="group">
+    <label class="small">Song Set</label>
+    <select id="setSelect"></select>
+    <button id="addSet">Add Set</button>
+    <button id="renameSet" class="secondary">Rename</button>
+    <button id="deleteSet" class="danger">Delete</button>
+  </div>
+
+  <div class="group">
+    <label>Questions:
+      <input id="numQuestions" type="number" min="1" max="100" value="5">
+    </label>
+    <button id="applyN">Apply</button>
+  </div>
+
+  <div class="group">
+    <button id="save">Save JSON</button>
+  </div>
+  <div class="group">
+    <input id="loadFile" type="file" accept="application/json" style="display:none;">
+    <button id="load" class="secondary">Load JSON</button>
+  </div>
+  <div class="group">
+    <button id="clearAll" class="danger">Clear Project</button>
+  </div>
+</header>
+
+<div class="bar">
+  <div class="questions" id="qBar"></div>
+  <span class="small muted">Click a question to edit. Keys 1–9 jump to Q1–Q9.</span>
+</div>
+
+<main>
+  <!-- LEFT: Audio / Question controls -->
+  <section class="panel" id="leftPanel">
+    <h2>Left: Audio + Question</h2>
+    <div class="help small">
+      <strong>Shortcuts:</strong>
+      Space = play/pause from playhead | Shift+Space = play selection start→stop | Enter = preview question | drag handles = start/end | left-click = move playhead | right-click = set stop point | Shift+Wheel = zoom | Alt/Option+Wheel = pan | Z = reset zoom
+    </div>
+    <div class="row">
+      <input id="audioFile" type="file" accept="audio/*">
+      <span id="audioName" class="pill">No audio</span>
+      <span id="audioDur" class="pill">--:--</span>
+      <span id="vpLabel" class="pill mono">0:00–0:00</span>
+      <button id="resetZoom" class="secondary">Reset Zoom (Z)</button>
+    </div>
+
+    <!-- IMPORTANT: visible audio element used for playback and playhead -->
+    <audio id="player" controls preload="metadata" style="width:100%"></audio>
+
+    <div id="waveWrap">
+      <canvas id="waveCanvas"></canvas>
+    </div>
+
+    <div class="legend small">
+      <span class="chip"><span class="swatch" style="background:#6aa3ff"></span>Waveform</span>
+      <span class="chip"><span class="swatch" style="background:#2d72ff"></span>Selection</span>
+      <span class="chip"><span class="swatch" style="background:#ffcb6b"></span>Stop point</span>
+      <span class="chip"><span class="swatch" style="background:#ff6b6b"></span>Playhead</span>
+    </div>
+
+    <div class="row small">
+      <label>Stop point (within selection)</label>
+      <input id="stopSlider" type="range" min="0" max="0" step="0.001" value="0" style="flex:1;">
+      <span class="pill mono" id="stopLabel">0:00</span>
+    </div>
+
+    <div class="row">
+      <button id="previewAudio">Preview Question (Enter)</button>
+      <span class="small mono" id="segLabel"></span>
+    </div>
+
+    <div class="previewBox">
+      <div class="small muted">Masked lyric preview (for players):</div>
+      <div class="mono" id="maskedPreview">—</div>
+      <div class="small muted" style="margin-top:6px">Full phrase for reference:</div>
+      <div class="mono splitline" id="fullPhrase">—</div>
+    </div>
+
+    <div class="row">
+      <button id="saveQuestion">Save Question</button>
+      <span class="small muted">Autosaves when switching questions or sets.</span>
+    </div>
+  </section>
+
+  <!-- RIGHT: Lyrics + Phrase selection -->
+  <section class="panel">
+    <h2>Right: Lyrics + Phrase</h2>
+    <textarea id="lyrics" placeholder="Paste full lyrics here..."></textarea>
+
+    <div class="row small">
+      <span>Selection:</span>
+      <span class="pill">chars <span id="selFrom">—</span> to <span id="selTo">—</span> (<span id="selLen">0</span>)</span>
+      <span class="pill">words <span id="selWords">0</span></span>
+      <button id="useSelection">Use selection for current question</button>
+    </div>
+
+    <div class="row small">
+      <label>Cutoff (words from start)</label>
+      <input id="cutoffRange" type="range" min="0" max="0" step="1" value="0" style="flex:1;">
+      <span class="pill">First <span id="cutWords">0</span> words</span>
+    </div>
+  </section>
+  
+  <!-- SLIDES / PREVIEW / EXPORT -->
+  <section class="panel colspan2">
+    <h2>Slides, Preview & Export</h2>
+    <div class="row">
+      <label>Title text <input id="titleText" type="text" value="Finish The Lyric" style="min-width:260px"></label>
+      <label class="small">Title duration (s) <input id="titleDur" type="number" min="1" step="1" value="5"></label>
+      <label>Prompt text <input id="promptText" type="text" value="Finish the lyric!" style="min-width:260px"></label>
+      <label class="small">Q-intro duration (s) <input id="qIntroDur" type="number" min="1" step="1" value="5"></label>
+      <label>Outro text <input id="outroText" type="text" value="How many did you get?!" style="min-width:260px"></label>
+      <label class="small">Outro duration (s) <input id="outroDur" type="number" min="1" step="1" value="5"></label>
+    </div>
+
+    <div id="stageWrap">
+      <canvas id="stage" width="1280" height="720"></canvas>
+    </div>
+    <div class="row">
+      <button id="buildShow">Build Show</button>
+      <button id="previewShow" class="secondary">Preview Show</button>
+      <button id="exportShow">Export Video (mp4/webm)</button>
+      <span id="exportHint" class="hint"></span>
+    </div>
+    <div class="small muted">Preview uses your existing audio file and selection timings. Export records the canvas + audio; some browsers only support WebM — we’ll fall back automatically.</div>
+  </section>
+</main>
+
+<script type="module" src="/src/main.ts"></script>
+<!-- Legacy inline code removed -->
+<!--
+  // ---------- Utilities ----------
+  const $ = (id) => document.getElementById(id);
+  const fmt = (s) => {
+    if (!isFinite(s)) return '--:--';
+    const m = Math.floor(s / 60);
+    const sec = Math.floor(s % 60).toString().padStart(2,'0');
+    return `${m}:${sec}`;
+  };
+  const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+  const isTyping = () => {
+    const t = document.activeElement?.tagName?.toLowerCase();
+    const typ = document.activeElement?.getAttribute('type') || '';
+    return t === 'textarea' || (t === 'input' && !['button','range'].includes(typ));
+  };
+
+  // ---------- Data Model ----------
+  let project = {
+    title: 'My Quiz',
+    activeSetId: null,
+    sets: []
+  };
+
+  function newSet(name='Set 1'){
+    return {
+      id: crypto.randomUUID(),
+      name,
+      audio: { name: null, duration: 0, peaks: null, sr: 0 },
+      lyrics: '',
+      numQuestions: 5,
+      viewport: { start: 0, end: 0 }, // for zoom/pan per set
+      questions: [] // filled by ensureQuestions
+    };
+  }
+
+  function ensureQuestions(set){
+    const n = set.numQuestions;
+    set.questions.length = n;
+    for (let i=0;i<n;i++){
+      if (!set.questions[i]) set.questions[i] = {
+        id: i+1,
+        audioStart: 0,
+        audioEnd: 0,
+        stopAt: 0,
+        phraseStart: 0,
+        phraseEnd: 0,
+        cutoffWords: 0
+      };
+    }
+  }
+
+  function activeSet(){
+    return project.sets.find(s => s.id === project.activeSetId);
+  }
+
+  function initIfEmpty(){
+    if (!project.sets.length){
+      const s = newSet('Set 1');
+      ensureQuestions(s);
+      project.sets.push(s);
+      project.activeSetId = s.id;
+    }
+  }
+
+  // ---------- State ----------
+  let currentQ = 1;
+  let objectUrl = null;
+  let previewTimer = null;
+  let raf = null;
+
+  // ---------- Elements ----------
+  const setSelect = $('setSelect');
+  const addSet = $('addSet');
+  const renameSetBtn = $('renameSet');
+  const deleteSetBtn = $('deleteSet');
+
+  const numQuestions = $('numQuestions');
+  const applyN = $('applyN');
+  const qBar = $('qBar');
+
+  const audioFile = $('audioFile');
+  const audioName = $('audioName');
+  const audioDur = $('audioDur');
+  const player = $('player');
+
+  const segLabel = $('segLabel');
+  const previewAudio = $('previewAudio');
+  const resetZoom = $('resetZoom');
+  const vpLabel = $('vpLabel');
+
+  const waveWrap = $('waveWrap');
+  const waveCanvas = $('waveCanvas');
+  const ctx = waveCanvas.getContext('2d');
+
+  const stopSlider = $('stopSlider');
+  const stopLabel = $('stopLabel');
+
+  const lyrics = $('lyrics');
+  const selFrom = $('selFrom');
+  const selTo = $('selTo');
+  const selLen = $('selLen');
+  const selWords = $('selWords');
+  const useSelection = $('useSelection');
+
+  const cutoffRange = $('cutoffRange');
+  const cutWords = $('cutWords');
+
+  const maskedPreview = $('maskedPreview');
+  const fullPhrase = $('fullPhrase');
+
+  const saveBtn = $('saveQuestion');
+  const saveJSON = $('save');
+  const loadJSON = $('load');
+  const loadFile = $('loadFile');
+  const clearAll = $('clearAll');
+
+  // Slides area
+  const stage = $('stage');
+  const stageCtx = stage.getContext('2d');
+  const buildShowBtn = $('buildShow');
+  const previewShowBtn = $('previewShow');
+  const exportShowBtn = $('exportShow');
+  const titleText = $('titleText');
+  const titleDur = $('titleDur');
+  const promptText = $('promptText');
+  const qIntroDur = $('qIntroDur');
+  const outroText = $('outroText');
+  const outroDur = $('outroDur');
+  const exportHint = $('exportHint');
+
+  // ---------- Persistence ----------
+  function persistLocal(){
+    localStorage.setItem('ftl_builder_v3', JSON.stringify(project));
+  }
+  function loadLocal(){
+    const raw = localStorage.getItem('ftl_builder_v3');
+    if (!raw) return;
+    try {
+      const obj = JSON.parse(raw);
+      if (obj && obj.sets) project = obj;
+    } catch(e){}
+  }
+
+  // ---------- UI Builders ----------
+  function buildSetSelect(){
+    setSelect.innerHTML = '';
+    for (const s of project.sets){
+      const opt = document.createElement('option');
+      opt.value = s.id;
+      opt.textContent = s.name;
+      if (s.id === project.activeSetId) opt.selected = true;
+      setSelect.appendChild(opt);
+    }
+  }
+
+  function buildQBar(){
+    qBar.innerHTML = '';
+    const s = activeSet();
+    if (!s) return;
+    for (let i=1;i<=s.numQuestions;i++){
+      const b = document.createElement('button');
+      b.textContent = 'Q'+i;
+      b.className = 'qbtn' + (i===currentQ ? ' active':'' );
+      b.addEventListener('click', ()=> switchQuestion(i));
+      qBar.appendChild(b);
+    }
+  }
+
+  function switchQuestion(i){
+    saveCurrentToState();
+    currentQ = i;
+    buildQBar();
+    loadQuestionToUI();
+    persistLocal();
+  }
+
+  function setViewport(start, end){
+    const s = activeSet(); if (!s) return;
+    const dur = s.audio.duration || 0;
+    start = clamp(start, 0, dur);
+    end = clamp(end, start, dur);
+    s.viewport.start = start;
+    s.viewport.end = end;
+    updateVpLabel();
+    drawWave();
+  }
+
+  function updateVpLabel(){
+    const s = activeSet(); if (!s) return;
+    vpLabel.textContent = `${fmt(s.viewport.start)}–${fmt(s.viewport.end)}`;
+  }
+
+  function loadQuestionToUI(){
+    const s = activeSet(); if (!s) return;
+    const q = s.questions[currentQ-1];
+
+    // viewport
+    if (s.audio.duration){
+      if (!isFinite(s.viewport.start) || !isFinite(s.viewport.end) || s.viewport.end <= s.viewport.start){
+        setViewport(0, s.audio.duration);
+      } else {
+        setViewport(s.viewport.start, s.viewport.end);
+      }
+    }
+
+    // labels
+    audioName.textContent = s.audio.name || 'No audio';
+    audioDur.textContent = fmt(s.audio.duration || 0);
+
+    // stop slider bounds
+    stopSlider.min = q.audioStart;
+    stopSlider.max = q.audioEnd;
+    if (!q.stopAt) q.stopAt = q.audioEnd;
+    stopSlider.value = q.stopAt;
+    stopLabel.textContent = fmt(q.stopAt);
+
+    stopSlider.min = q.audioStart; stopSlider.max = q.audioEnd;
+    q.stopAt = clamp(q.stopAt, q.audioStart, q.audioEnd);
+    stopSlider.value = q.stopAt; stopLabel.textContent = fmt(q.stopAt);
+    updateSegLabel();
+    drawWave();
+
+    // lyrics
+    lyrics.value = s.lyrics || '';
+    updateSelectionDisplay(q.phraseStart, q.phraseEnd);
+    const info = phraseWordInfo();
+    cutoffRange.max = info.count;
+    cutoffRange.value = Math.min(q.cutoffWords, info.count);
+    cutWords.textContent = cutoffRange.value;
+    updatePreviews();
+  }
+
+  function updateSegLabel(){
+    const s = activeSet(); if (!s) return;
+    const q = s.questions[currentQ-1];
+    const part1 = `${fmt(q.audioStart)} → ${fmt(q.stopAt || q.audioEnd)}`;
+    const part2 = q.stopAt && q.stopAt < q.audioEnd ? ` | ${fmt(q.stopAt)} → ${fmt(q.audioEnd)}` : '';
+    segLabel.textContent = `${part1}${part2}`;
+  }
+
+  function updateSelectionDisplay(from, to){
+    if (to < from) [from, to] = [to, from];
+    selFrom.textContent = isFinite(from) ? from : '—';
+    selTo.textContent = isFinite(to) ? to : '—';
+    selLen.textContent = isFinite(from)&&isFinite(to) ? Math.max(0, to - from) : 0;
+    selWords.textContent = phraseWordInfo().count;
+  }
+
+  function phraseWordInfo(){
+    const s = activeSet(); if (!s) return {count:0, ends:[], phrase:''};
+    const q = s.questions[currentQ-1];
+    const text = s.lyrics || '';
+    const from = q.phraseStart, to = q.phraseEnd;
+    if (!text || to <= from) return {count:0, ends:[], phrase:''};
+    const phrase = text.slice(from, to);
+    const ends = [];
+    const re = /[A-Za-zÀ-ÖØ-öø-ÿ0-9’'-]+/g;
+    let m;
+    while ((m = re.exec(phrase)) !== null){
+      ends.push(m.index + m[0].length);
+    }
+    return {count: ends.length, ends, phrase};
+  }
+
+  function updatePreviews(){
+    const s = activeSet(); if (!s) return;
+    const q = s.questions[currentQ-1];
+    const text = s.lyrics || '';
+    const from = q.phraseStart, to = q.phraseEnd;
+    if (!text || to <= from){
+      maskedPreview.textContent = '—';
+      fullPhrase.textContent = '—';
+      return;
+    }
+    const { first, rest } = splitPhraseForQ(s, q);
+    maskedPreview.textContent = first + (rest.length ? ' ____' : '');
+    fullPhrase.textContent = first + ' | ' + rest;
+  }
+
+  function splitPhraseForQ(set, q){
+    const text = set.lyrics || '';
+    const from = q.phraseStart, to = q.phraseEnd;
+    const phrase = text.slice(from, to);
+    const re = /[A-Za-zÀ-ÖØ-öø-ÿ0-9’'-]+/g;
+    const ends = []; let m; while((m=re.exec(phrase))!==null){ ends.push(m.index+m[0].length); }
+    const cutIdx = clamp(q.cutoffWords, 0, ends.length);
+    const cutChar = cutIdx === 0 ? 0 : ends[cutIdx-1];
+    return { first: phrase.slice(0, cutChar), rest: phrase.slice(cutChar), phrase };
+  }
+
+  // ---------- Waveform / Audio ----------
+  function resizeCanvas(){
+    const r = waveWrap.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    waveCanvas.width = Math.floor(r.width * dpr);
+    waveCanvas.height = Math.floor(r.height * dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    drawWave();
+  }
+  window.addEventListener('resize', resizeCanvas);
+
+  async function decodePeaksFromFile(file){
+    const s = activeSet(); if (!s) return;
+    const arrBuf = await file.arrayBuffer();
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const audioBuf = await new Promise((resolve, reject) => ac.decodeAudioData(arrBuf, resolve, reject));
+    s.audio.duration = audioBuf.duration;
+    s.audio.sr = audioBuf.sampleRate;
+    // Build peaks at ~3000 bins
+    const bins = Math.min(4000, Math.max(1000, Math.floor(audioBuf.duration * 100))); // ~100 bins per second, clamped
+    const step = Math.floor(audioBuf.length / bins) || 1;
+    const chs = audioBuf.numberOfChannels;
+    const peaks = new Float32Array(bins);
+    for (let i=0;i<bins;i++){
+      let start = i*step;
+      let end = Math.min(audioBuf.length, start + step);
+      let maxv = 0;
+      for (let ch=0; ch<chs; ch++){
+        const data = audioBuf.getChannelData(ch);
+        for (let j=start;j<end;j++){
+          const v = Math.abs(data[j]);
+          if (v>maxv) maxv=v;
+        }
+      }
+      peaks[i] = maxv;
+    }
+    s.audio.peaks = peaks;
+    if (!s.viewport || s.viewport.end <= s.viewport.start) setViewport(0, s.audio.duration);
+    audioDur.textContent = fmt(s.audio.duration);
+    drawWave();
+  }
+
+  function timeToX(t){
+    const s = activeSet(); if (!s) return 0;
+    const { start, end } = s.viewport;
+    const w = waveCanvas.clientWidth;
+    const ratio = (t - start) / (end - start);
+    return ratio * w;
+  }
+  function xToTime(x){
+    const s = activeSet(); if (!s) return 0;
+    const { start, end } = s.viewport;
+    const w = waveCanvas.clientWidth;
+    const t = start + (x / w) * (end - start);
+    return clamp(t, start, end);
+  }
+
+  function drawWave(){
+    const s = activeSet(); if (!s) return;
+    const w = waveCanvas.clientWidth;
+    const h = waveCanvas.clientHeight;
+    ctx.clearRect(0,0,w,h);
+
+    // background
+    ctx.fillStyle = '#0f132b';
+    ctx.fillRect(0,0,w,h);
+
+    if (!s.audio.peaks || !s.audio.duration) return;
+
+    // waveform
+    const peaks = s.audio.peaks;
+    const bins = peaks.length;
+    const { start, end } = s.viewport;
+    const dur = s.audio.duration;
+
+    // Map each pixel column to a peak index range
+    ctx.strokeStyle = '#6aa3ff';
+    ctx.beginPath();
+    for (let x=0; x<w; x++){
+      const t = start + (x/w)*(end-start);
+      const idx = Math.min(bins-1, Math.max(0, Math.floor((t/dur)*bins)));
+      const amp = peaks[idx];
+      const y = (1-amp) * h*0.5;
+      const y2 = (1+amp) * h*0.5;
+      ctx.moveTo(x, y);
+      ctx.lineTo(x, y2);
+    }
+    ctx.stroke();
+
+    // selection
+    const q = s.questions[currentQ-1];
+    const sx = timeToX(q.audioStart);
+    const ex = timeToX(q.audioEnd);
+    ctx.fillStyle = '#2d72ff33';
+    ctx.fillRect(sx, 0, Math.max(0, ex - sx), h);
+
+    // handles
+    ctx.fillStyle = '#2d72ff';
+    drawHandle(sx, h);
+    drawHandle(ex, h);
+
+    // stop point
+    const stopX = timeToX(q.stopAt || q.audioEnd);
+    ctx.strokeStyle = '#ffcb6b';
+    ctx.beginPath();
+    ctx.moveTo(stopX+0.5, 0);
+    ctx.lineTo(stopX+0.5, h);
+    ctx.stroke();
+
+    // playhead
+    const ph = timeToX(player.currentTime || 0);
+    ctx.strokeStyle = '#ff6b6b';
+    ctx.beginPath();
+    ctx.moveTo(ph+0.5, 0);
+    ctx.lineTo(ph+0.5, h);
+    ctx.stroke();
+  }
+
+  function drawHandle(x, h){
+    const w = 8;
+    ctx.fillRect(x- w/2, 0, w, h);
+  }
+
+  function startAnimation(){
+    if (raf) cancelAnimationFrame(raf);
+    const tick = () => { drawWave(); raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+  }
+  function stopAnimation(){ if (raf) cancelAnimationFrame(raf); raf = null; }
+
+  // ---------- Interactions on waveform ----------
+  let dragMode = null; // 'left'|'right'|'marquee'|'stop'|null
+  let dragStartX = 0; // px
+  let marqueeT0 = 0; // time
+
+  waveCanvas.addEventListener('mousedown', (e)=>{
+    const s = activeSet(); if (!s) return;
+    if (e.button !== 0) return; // only left-click for drag/marquee
+    const q = s.questions[currentQ-1];
+    const rect = waveCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const t = xToTime(x);
+    const sx = timeToX(q.audioStart);
+    const ex = timeToX(q.audioEnd);
+    const stopX = timeToX(q.stopAt || q.audioEnd);
+    const near = (a,b,th=8)=> Math.abs(a-b) <= th;
+
+    if (near(x, sx)) dragMode = 'left';
+    else if (near(x, ex)) dragMode = 'right';
+    else if (near(x, stopX)) dragMode = 'stop';
+    else {
+      // pending click becomes marquee only if user drags beyond threshold
+      dragMode = 'pendingClick';
+      marqueeT0 = t; // reuse as initial click time
+    }
+    dragStartX = x;
+    drawWave();
+  });
+
+  // Right-click to set stop point
+  waveCanvas.addEventListener('contextmenu', (e)=>{
+    const s = activeSet(); if (!s) return;
+    e.preventDefault();
+    const q = s.questions[currentQ-1];
+    const rect = waveCanvas.getBoundingClientRect();
+    const x = clamp(e.clientX - rect.left, 0, rect.width);
+    const t = xToTime(x);
+    q.stopAt = clamp(t, q.audioStart, q.audioEnd);
+    stopSlider.min = q.audioStart; stopSlider.max = q.audioEnd;
+    stopSlider.value = q.stopAt; stopLabel.textContent = fmt(q.stopAt);
+    stopSlider.min = q.audioStart; stopSlider.max = q.audioEnd;
+    q.stopAt = clamp(q.stopAt, q.audioStart, q.audioEnd);
+    stopSlider.value = q.stopAt; stopLabel.textContent = fmt(q.stopAt);
+    updateSegLabel();
+    drawWave();
+    persistLocal();
+  });
+
+  window.addEventListener('mousemove', (e)=>{
+    if (!dragMode) return;
+    const s = activeSet(); if (!s) return;
+    const q = s.questions[currentQ-1];
+    const rect = waveCanvas.getBoundingClientRect();
+    const x = clamp(e.clientX - rect.left, 0, rect.width);
+    const t = xToTime(x);
+
+    if (dragMode === 'pendingClick'){
+      if (Math.abs(x - dragStartX) > 4){
+        // convert to marquee selection
+        dragMode = 'marquee';
+        q.audioStart = Math.min(marqueeT0, t);
+        q.audioEnd = Math.max(marqueeT0, t);
+        q.stopAt = q.audioEnd;
+        stopSlider.min = q.audioStart; stopSlider.max = q.audioEnd; stopSlider.value = q.stopAt; stopLabel.textContent = fmt(q.stopAt);
+        updateSegLabel();
+        drawWave();
+      }
+      return;
+    }
+
+    if (dragMode === 'left'){
+      q.audioStart = clamp(t, s.viewport.start, q.audioEnd);
+    } else if (dragMode === 'right'){
+      q.audioEnd = clamp(t, q.audioStart, s.viewport.end);
+    } else if (dragMode === 'stop'){
+      q.stopAt = clamp(t, q.audioStart, q.audioEnd);
+      stopSlider.value = q.stopAt;
+      stopLabel.textContent = fmt(q.stopAt);
+    } else if (dragMode === 'marquee'){
+      q.audioStart = Math.min(marqueeT0, t);
+      q.audioEnd = Math.max(marqueeT0, t);
+      q.stopAt = q.audioEnd;
+      stopSlider.min = q.audioStart; stopSlider.max = q.audioEnd; stopSlider.value = q.stopAt; stopLabel.textContent = fmt(q.stopAt);
+    }
+    stopSlider.min = q.audioStart; stopSlider.max = q.audioEnd;
+    q.stopAt = clamp(q.stopAt, q.audioStart, q.audioEnd);
+    stopSlider.value = q.stopAt; stopLabel.textContent = fmt(q.stopAt);
+    updateSegLabel();
+    drawWave();
+  });
+
+  window.addEventListener('mouseup', (e)=>{
+    if (!dragMode) return;
+    const mode = dragMode;
+    dragMode = null;
+    if (mode === 'pendingClick'){
+      // treat as left-click: move playhead only
+      const rect = waveCanvas.getBoundingClientRect();
+      const x = clamp(e.clientX - rect.left, 0, rect.width);
+      const t = xToTime(x);
+      player.currentTime = t;
+      drawWave();
+    }
+    persistLocal();
+  });
+
+  // Zoom & Pan (Shift+wheel, Alt+wheel) on canvas
+  waveCanvas.addEventListener('wheel', (evt)=>{
+    const s = activeSet(); if (!s || !s.audio.duration) return;
+    if (!(evt.shiftKey || evt.altKey)) return;
+    evt.preventDefault();
+    const dur = s.audio.duration;
+    let { start:vs, end:ve } = s.viewport;
+    const vpLen = ve - vs;
+    const rect = waveCanvas.getBoundingClientRect();
+    const x = clamp(evt.clientX - rect.left, 0, rect.width);
+    const centerT = xToTime(x);
+
+    if (evt.shiftKey){
+      // zoom around cursor
+      const dir = Math.sign(evt.deltaY); // +1 out, -1 in
+      const factor = dir > 0 ? 1.15 : 1/1.15;
+      let newLen = clamp(vpLen * factor, Math.min(0.1, dur/1000), dur);
+      let start = clamp(centerT - newLen/2, 0, dur - newLen);
+      let end = start + newLen;
+      setViewport(start, end);
+    } else if (evt.altKey){
+      // pan
+      const pan = vpLen * 0.1 * Math.sign(evt.deltaY);
+      let start = clamp(vs + pan, 0, dur - vpLen);
+      let end = start + vpLen;
+      setViewport(start, end);
+    }
+  }, { passive:false });
+
+  resetZoom.addEventListener('click', ()=> {
+    const s = activeSet(); if (!s) return;
+    setViewport(0, s.audio.duration || 0);
+  });
+
+  // stop slider
+  stopSlider.addEventListener('input', ()=>{
+    const s = activeSet(); if (!s) return;
+    const q = s.questions[currentQ-1];
+    q.stopAt = clamp(+stopSlider.value, q.audioStart, q.audioEnd);
+    stopLabel.textContent = fmt(q.stopAt);
+    stopSlider.min = q.audioStart; stopSlider.max = q.audioEnd;
+    q.stopAt = clamp(q.stopAt, q.audioStart, q.audioEnd);
+    stopSlider.value = q.stopAt; stopLabel.textContent = fmt(q.stopAt);
+    updateSegLabel();
+    drawWave();
+  });
+
+  // Audio controls
+  previewAudio.addEventListener('click', quickPreviewSelection);
+  function quickPreviewSelection(){
+
+    const s = activeSet(); if (!s) return;
+    const q = s.questions[currentQ-1];
+    const stopAt = q.stopAt || q.audioEnd;
+    if (!isFinite(q.audioStart) || !isFinite(stopAt) || stopAt <= q.audioStart) return;
+    if (previewTimer){ clearTimeout(previewTimer); previewTimer = null; }
+    player.currentTime = q.audioStart;
+    player.play();
+    startAnimation();
+    const ms = Math.max(0, (stopAt - q.audioStart) * 1000);
+    previewTimer = setTimeout(()=> { player.pause(); stopAnimation(); previewTimer=null; }, ms);
+  }
+  player.addEventListener('play', startAnimation);
+  player.addEventListener('pause', stopAnimation);
+  player.addEventListener('seeked', drawWave);
+
+  // ---------- Lyrics selection & cutoff (word-based) ----------
+  lyrics.addEventListener('select', ()=>{
+    const from = lyrics.selectionStart ?? 0;
+    const to = lyrics.selectionEnd ?? 0;
+    updateSelectionDisplay(from, to);
+  });
+  lyrics.addEventListener('input', ()=>{
+    const s = activeSet(); if (!s) return;
+    s.lyrics = lyrics.value;
+    persistLocal();
+    updateSelectionDisplay(s.questions[currentQ-1].phraseStart, s.questions[currentQ-1].phraseEnd);
+    updatePreviews();
+  });
+
+  useSelection.addEventListener('click', ()=>{
+    const s = activeSet(); if (!s) return;
+    let from = lyrics.selectionStart ?? 0;
+    let to = lyrics.selectionEnd ?? 0;
+    if (to < from) [from, to] = [to, from];
+    if (to === from) return;
+    const q = s.questions[currentQ-1];
+    q.phraseStart = from;
+    q.phraseEnd = to;
+    q.cutoffWords = 0;
+    const info = phraseWordInfo();
+    cutoffRange.max = info.count;
+    cutoffRange.value = 0;
+    cutWords.textContent = 0;
+    updateSelectionDisplay(from, to);
+    updatePreviews();
+    persistLocal();
+  });
+
+  cutoffRange.addEventListener('input', ()=>{
+    const s = activeSet(); if (!s) return;
+    const q = s.questions[currentQ-1];
+    q.cutoffWords = +cutoffRange.value;
+    cutWords.textContent = q.cutoffWords;
+    updatePreviews();
+  });
+
+  // ---------- Sets controls ----------
+  setSelect.addEventListener('change', ()=>{
+    saveCurrentToState();
+    project.activeSetId = setSelect.value;
+    currentQ = 1;
+    buildQBar();
+    loadQuestionToUI();
+    persistLocal();
+  });
+
+  addSet.addEventListener('click', ()=>{
+    const base = 'Set ';
+    const snew = newSet(base + (project.sets.length + 1));
+    ensureQuestions(snew);
+    project.sets.push(snew);
+    project.activeSetId = snew.id;
+    buildSetSelect();
+    currentQ = 1;
+    buildQBar();
+    loadQuestionToUI();
+    persistLocal();
+  });
+
+  renameSetBtn.addEventListener('click', ()=>{
+    const s = activeSet(); if (!s) return;
+    const name = prompt('Rename set:', s.name);
+    if (name && name.trim()){
+      s.name = name.trim();
+      buildSetSelect();
+      persistLocal();
+    }
+  });
+
+  deleteSetBtn.addEventListener('click', ()=>{
+    if (project.sets.length <= 1){ alert('Need at least one set.'); return; }
+    const s = activeSet(); if (!s) return;
+    if (!confirm(`Delete "${s.name}"?`)) return;
+    project.sets = project.sets.filter(x => x.id !== s.id);
+    project.activeSetId = project.sets[0].id;
+    currentQ = 1;
+    buildSetSelect();
+    buildQBar();
+    loadQuestionToUI();
+    persistLocal();
+  });
+
+  // ---------- Questions controls ----------
+  applyN.addEventListener('click', ()=>{
+    const s = activeSet(); if (!s) return;
+    const n = clamp(+numQuestions.value || 1, 1, 100);
+    s.numQuestions = n;
+    ensureQuestions(s);
+    if (currentQ > n) currentQ = n;
+    buildQBar();
+    loadQuestionToUI();
+    persistLocal();
+  });
+
+  function saveCurrentToState(){
+    const s = activeSet(); if (!s) return;
+    const q = s.questions[currentQ-1];
+    s.lyrics = lyrics.value || '';
+  }
+
+  saveBtn.addEventListener('click', ()=>{ saveCurrentToState(); persistLocal(); });
+
+  // ---------- Slides Manifest / Preview / Export ----------
+  function buildManifest(){
+    const s = activeSet(); if (!s) return null;
+    const slides = [];
+    const W = stage.width, H = stage.height, FPS = 30;
+    slides.push({type:'title', duration:+titleDur.value||5, text:titleText.value});
+
+    for (let i=0;i<s.numQuestions;i++){
+      const q = s.questions[i];
+      const dur1 = Math.max(0, (q.stopAt||q.audioEnd) - q.audioStart);
+      const dur2 = Math.max(0, q.audioEnd - (q.stopAt||q.audioEnd));
+      const {first, rest} = splitPhraseForQ(s, q);
+      slides.push({type:'q-intro', duration:+qIntroDur.value||5, qnum:i+1});
+      slides.push({type:'q-part1', duration:dur1, qnum:i+1, text:first, audio:{start:q.audioStart, end:q.stopAt||q.audioEnd}});
+      slides.push({type:'q-gap', duration:dur2, qnum:i+1, text:promptText.value});
+      slides.push({type:'q-part2', duration:dur2, qnum:i+1, text:rest, audio:{start:q.stopAt||q.audioEnd, end:q.audioEnd}});
+    }
+    slides.push({type:'outro', duration:+outroDur.value||5, text:outroText.value});
+    return {width:W, height:H, fps:FPS, slides};
+  }
+
+  function drawSlide(slide, progress=0){
+    const w = stage.width, h = stage.height;
+    // bg
+    stageCtx.fillStyle = '#0e1122';
+    stageCtx.fillRect(0,0,w,h);
+
+    // header/chrome
+    stageCtx.fillStyle = '#2d72ff';
+    stageCtx.fillRect(0,0,w,8);
+
+    stageCtx.fillStyle = '#e9ecf1';
+    stageCtx.textAlign = 'center';
+    stageCtx.textBaseline = 'middle';
+
+    const big = (txt, y) => { stageCtx.font = 'bold 64px system-ui'; stageCtx.fillText(txt, w/2, y); };
+    const mid = (txt, y) => { stageCtx.font = 'bold 40px system-ui'; stageCtx.fillText(txt, w/2, y); };
+    const body = (txt, y) => { stageCtx.font = '32px system-ui'; stageCtx.fillText(txt, w/2, y); };
+
+    if (slide.type==='title') { big(slide.text, h/2); }
+    else if (slide.type==='outro') { big(slide.text, h/2); }
+    else if (slide.type==='q-intro') { mid(`Question ${slide.qnum}`, h/2); }
+    else if (slide.type==='q-part1') { body(slide.text || '', h/2); }
+    else if (slide.type==='q-gap') { body(slide.text || 'Finish the lyric!', h/2); }
+    else if (slide.type==='q-part2') { body(slide.text || '', h/2); }
+
+    // progress bar
+    stageCtx.fillStyle = '#3a3f64';
+    stageCtx.fillRect(w*0.1, h*0.9, w*0.8, 12);
+    stageCtx.fillStyle = '#6aa3ff';
+    stageCtx.fillRect(w*0.1, h*0.9, w*0.8*clamp(progress,0,1), 12);
+  }
+
+  async function runShow({slides, fps}, {record=false, filename='show'}={}){
+    if (!slides || !slides.length){ alert('Build the show first.'); return; }
+    exportHint.textContent='';
+
+    // Prepare recorder if needed
+    let recorder=null, chunks=[];
+    let combinedStream=null;
+    if (record){
+      const canvasStream = stage.captureStream(fps||30);
+      const audioStream = player.captureStream ? player.captureStream() : null;
+      if (audioStream && audioStream.getAudioTracks().length){
+        combinedStream = new MediaStream([...canvasStream.getVideoTracks(), ...audioStream.getAudioTracks()]);
+      } else {
+        combinedStream = canvasStream;
+        exportHint.textContent = 'Note: audio capture not supported; exporting silent video.';
+      }
+      const preferMp4 = 'video/mp4;codecs=h264,aac';
+      const preferWebm = 'video/webm;codecs=vp9,opus';
+      const mimeType = MediaRecorder.isTypeSupported(preferMp4) ? preferMp4 : (MediaRecorder.isTypeSupported(preferWebm) ? preferWebm : '');
+      if (!mimeType){ alert('MediaRecorder not supported in this browser.'); return; }
+      recorder = new MediaRecorder(combinedStream, {mimeType});
+      recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+      recorder.onstop = ()=>{
+        const blob = new Blob(chunks, {type:mimeType});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = filename + (mimeType.includes('mp4')?'.mp4':'.webm');
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(()=> URL.revokeObjectURL(url), 30000);
+      };
+      recorder.start();
+    }
+
+    // Run slides
+    for (const slide of slides){
+      const dur = Math.max(0, slide.duration||0);
+      const startT = performance.now();
+      // audio per slide
+      if (slide.audio){
+        player.currentTime = slide.audio.start;
+        await player.play();
+      } else {
+        if (!record) player.pause();
+      }
+
+      // animate this slide
+      await new Promise(res=>{
+        const tick=()=>{
+          const t = performance.now();
+          const prog = dur? (t-startT)/ (dur*1000) : 1;
+          drawSlide(slide, prog);
+          if (prog>=1){
+            if (slide.audio){ player.pause(); }
+            res();
+          } else {
+            requestAnimationFrame(tick);
+          }
+        };
+        tick();
+      });
+    }
+
+    if (record){
+      await new Promise(r=> setTimeout(r, 200));
+      recorder.stop();
+    }
+  }
+
+  buildShowBtn.addEventListener('click', ()=>{
+    const manifest = buildManifest();
+    if (!manifest) return;
+    console.groupCollapsed('Show manifest');
+    console.log(manifest);
+    console.groupEnd();
+    drawSlide({type:'title', text:titleText.value, duration:+titleDur.value||5}, 0);
+  });
+
+  previewShowBtn.addEventListener('click', async ()=>{
+    const manifest = buildManifest(); if (!manifest) return;
+    await runShow(manifest, {record:false});
+  });
+
+  exportShowBtn.addEventListener('click', async ()=>{
+    const manifest = buildManifest(); if (!manifest) return;
+    await runShow(manifest, {record:true, filename:(project.title||'finish-the-lyric')});
+  });
+
+  // ---------- Save/Load JSON ----------
+  saveJSON.addEventListener('click', ()=>{
+    saveCurrentToState();
+    const blob = new Blob([JSON.stringify(project, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = (project.title || 'quiz') + '.ftl.v3.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=> URL.revokeObjectURL(url), 2000);
+  });
+
+  loadJSON.addEventListener('click', ()=> loadFile.click());
+  loadFile.addEventListener('change', (e)=>{
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const obj = JSON.parse(reader.result);
+        if (obj && obj.sets){
+          project = obj;
+          initIfEmpty();
+          for (const s of project.sets) ensureQuestions(s);
+          buildSetSelect();
+          currentQ = 1;
+          buildQBar();
+          loadQuestionToUI();
+          persistLocal();
+        } else {
+          alert('Invalid JSON: missing sets');
+        }
+      } catch(err){ alert('Invalid JSON'); }
+    };
+    reader.readAsText(f);
+  });
+
+  clearAll.addEventListener('click', ()=>{
+    if (!confirm('Clear current project?')) return;
+    localStorage.removeItem('ftl_builder_v3');
+    project = { title:'My Quiz', activeSetId:null, sets:[] };
+    initIfEmpty();
+    buildSetSelect();
+    currentQ=1; buildQBar(); loadQuestionToUI();
+    player.src = '';
+    audioName.textContent = 'No audio';
+    audioDur.textContent = '--:--';
+  });
+
+  // ---------- Audio file wiring ----------
+  audioFile.addEventListener('change', async (e)=>{
+    const s = activeSet(); if (!s) return;
+    const f = e.target.files?.[0];
+    if (!f) return;
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = URL.createObjectURL(f);
+    player.src = objectUrl;
+    s.audio.name = f.name;
+    audioName.textContent = f.name;
+    await decodePeaksFromFile(f);
+    // init question selection if empty
+    const q = s.questions[currentQ-1];
+    if (!(q.audioEnd > q.audioStart)){
+      q.audioStart = 0; q.audioEnd = s.audio.duration; q.stopAt = q.audioEnd;
+      stopSlider.min = 0; stopSlider.max = q.audioEnd; stopSlider.value = q.stopAt; stopLabel.textContent = fmt(q.stopAt);
+    }
+    setViewport(0, s.audio.duration);
+    persistLocal();
+  });
+
+  // ---------- Keyboard Shortcuts ----------
+  document.addEventListener('keydown', (e)=>{
+    if (isTyping()) return;
+
+    // Shift+Space = play selection (start -> stopAt)
+    if (e.code === 'Space' && e.shiftKey){
+      e.preventDefault();
+      quickPreviewSelection();
+      return;
+    }
+
+    // Space = play/pause from current playhead
+    if (e.code === 'Space'){
+      e.preventDefault();
+      if (player.paused) { player.play(); startAnimation(); } else { player.pause(); stopAnimation(); }
+      return;
+    }
+
+    // Enter = quick preview (start -> stopAt)
+    if (e.code === 'Enter'){
+      e.preventDefault();
+      quickPreviewSelection();
+      return;
+    }
+
+    // Reset zoom
+    if (e.key.toLowerCase() === 'z'){
+      const s = activeSet(); if (!s) return;
+      e.preventDefault();
+      setViewport(0, s.audio.duration || 0);
+      return;
+    }
+
+    // Q1..Q9
+    if (e.key >= '1' && e.key <= '9'){
+      const idx = parseInt(e.key, 10);
+      const s = activeSet(); if (!s) return;
+      if (idx <= s.numQuestions){
+        e.preventDefault();
+        switchQuestion(idx);
+      }
+    }
+  });
+
+  // ---------- Self-tests (basic) ----------
+  function runSelfTests(){
+    console.groupCollapsed('FTL Builder self-tests');
+    console.assert(!!document.getElementById('player'), 'audio#player exists');
+    console.assert(!!waveCanvas.getContext('2d'), 'waveCanvas 2D context available');
+    console.assert(!!stage.getContext('2d'), 'stage canvas exists for slides');
+    const mf = buildManifest(); if (mf){
+      const s = activeSet();
+      const expectedPerQ = 4; // intro + part1 + gap + part2
+      const qCount = s.numQuestions;
+      console.assert(mf.slides.length >= qCount*expectedPerQ + 2, 'manifest has title/outro and per-question slides');
+    }
+    // regex word-splitting sanity
+    const re = /[A-Za-zÀ-ÖØ-öø-ÿ0-9’'-]+/g;
+    const sample = "We’re fergalicious-def’ baby 123";
+    const words = sample.match(re) || [];
+    console.assert(words.length >= 4, 'word regex finds words', words);
+    // clamp sanity
+    console.assert(clamp(5,0,3)===3 && clamp(-1,0,3)===0, 'clamp works');
+    // roundtrip test for x<->t mapping (only if audio loaded)
+    const s = activeSet();
+    if (s && s.audio && s.audio.duration && s.viewport.end > s.viewport.start){
+      const t0 = (s.viewport.start + s.viewport.end) / 2;
+      const x0 = timeToX(t0); const t1 = xToTime(x0);
+      console.assert(Math.abs(t1 - t0) < 0.05, 'time<->x roundtrip within 50ms');
+    }
+    console.groupEnd();
+  }
+
+  // ---------- Boot ----------
+  loadLocal();
+  initIfEmpty();
+  for (const s of project.sets) ensureQuestions(s);
+  buildSetSelect();
+  const s0 = activeSet();
+  const num = s0 ? s0.numQuestions : 5;
+  document.getElementById('numQuestions').value = num;
+  buildQBar();
+  loadQuestionToUI();
+  resizeCanvas();
+  runSelfTests();
+-->
+</body>
+</html>
